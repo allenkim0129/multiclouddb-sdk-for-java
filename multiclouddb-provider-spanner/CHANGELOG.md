@@ -25,6 +25,12 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   provisioning remain available; existing native change streams are untouched.
   Feed-related entries above are deferred implementation history, not shipped APIs.
   See [re-enablement](../docs/guide.md#change-feeds).
+
+- Expose operation diagnostics with timing, outcome and available gRPC error status.
+  **Breaking:** point SPI return types change; see
+  [response migration](../docs/guide.md#response-migration).
+  ([PR #133](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/133))
+
 - Replace the default provider JAR with provider-local relocated Google Cloud SDK,
   Gson, gRPC/protobuf, Guava and other Java dependencies. API/SLF4J and Conscrypt
   remain external; Conscrypt is a shared JNI exception. Preserve the explicit

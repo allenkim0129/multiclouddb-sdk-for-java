@@ -7,6 +7,13 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Honor `nativeDiagnosticsEnabled` for fast point operations.
+  ([PR #133](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/133))
+- Treat invalid native RU as unavailable without masking operation results or errors.
+  ([PR #133](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/133))
+
 ### Changed
 
 - **Breaking, temporary:** exclude the Change Feed reader and client/SPI feed
@@ -17,6 +24,12 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   ordinary CRUD provisioning and does not change existing AVAD policies.
   Earlier beta feed callers must remove those usages or stay on the earlier beta.
   See [re-enablement](../docs/guide.md#change-feeds).
+
+- Expose operation diagnostics with available RU and native metadata.
+  **Breaking:** point SPI return types change; see
+  [response migration](../docs/guide.md#response-migration).
+  ([PR #133](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/133))
+
 - Replace the default provider JAR with provider-local relocated Azure SDK,
   Jackson, Reactor, Netty and other Java dependencies. Preserve the explicit JPMS
   module name, services, multi-release classes and prefixed Netty native resources.
