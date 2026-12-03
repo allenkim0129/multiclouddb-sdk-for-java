@@ -17,7 +17,6 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClientBuilder;
 import software.amazon.awssdk.services.dynamodb.model.*;
 import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClient;
-import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClientBuilder;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -65,11 +64,8 @@ class CustomerObjectMappingTest {
     @Test
     void dynamoCustomerMappingThroughActualClientAndProvider() throws Exception {
         DynamoDbClient nativeClient = mock(DynamoDbClient.class);
-        DynamoDbStreamsClient streams = mock(DynamoDbStreamsClient.class);
         DynamoDbClientBuilder builder = mock(DynamoDbClientBuilder.class, RETURNS_SELF);
-        DynamoDbStreamsClientBuilder streamsBuilder = mock(DynamoDbStreamsClientBuilder.class, RETURNS_SELF);
         when(builder.build()).thenReturn(nativeClient);
-        when(streamsBuilder.build()).thenReturn(streams);
         List<PutItemRequest> writes = new ArrayList<>();
         AtomicReference<Map<String, AttributeValue>> readFixture = new AtomicReference<>();
         DynamoDbResponseMetadata metadata = mock(DynamoDbResponseMetadata.class);
@@ -92,7 +88,6 @@ class CustomerObjectMappingTest {
         try (MockedStatic<DynamoDbClient> clients = mockStatic(DynamoDbClient.class);
              MockedStatic<DynamoDbStreamsClient> streamClients = mockStatic(DynamoDbStreamsClient.class)) {
             clients.when(DynamoDbClient::builder).thenReturn(builder);
-            streamClients.when(DynamoDbStreamsClient::builder).thenReturn(streamsBuilder);
             try (MulticloudDbClient client = MulticloudDbClientFactory.create(MulticloudDbClientConfig.builder()
                     .provider(ProviderId.DYNAMO).connection(Map.of("region", "us-east-1")).build())) {
                 Supplier<PutItemRequest> last = () -> writes.get(writes.size() - 1);
@@ -139,9 +134,9 @@ class CustomerObjectMappingTest {
                 assertEquals("upsert", failure.diagnostics().operation());
                 verify(nativeClient).putItem(any(PutItemRequest.class));
             }
+            streamClients.verifyNoInteractions();
         }
         verify(nativeClient).close();
-        verify(streams).close();
     }
 
     @Test

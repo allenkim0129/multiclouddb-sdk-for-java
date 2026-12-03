@@ -4,6 +4,20 @@
 **Created**: 2026-01-23  
 **Status**: Draft  
 
+## Current release override: Change Feed deferred
+
+Change Feed is excluded from this release pending
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+US14 and all feed/cursor/extended-retention requirements below remain future
+requirements, not current release acceptance criteria. The public feed package,
+client/SPI methods, cursor persistence and retention configuration must be absent
+from binary/source/Javadoc artifacts. All providers must declare `CHANGE_FEED`
+and `EXTENDED_CHANGE_FEED_HISTORY` unsupported, without changing CRUD, queries,
+query pagination or existing native stream resources.
+This intentionally breaks earlier beta Change Feed callers. Re-enablement must
+restore the deferred implementation/tests together with the finalized cursor API;
+see [the release procedure](../../docs/guide.md#change-feeds).
+
 ## Current document contract
 
 Writes and point-read payloads use `Map<String, Object>`; change-feed data uses

@@ -9,6 +9,14 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- **Breaking, temporary:** exclude the Change Feed reader and client/SPI feed
+  entry points from this release pending
+  [microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+  Declare `CHANGE_FEED` and `EXTENDED_CHANGE_FEED_HISTORY` unsupported.
+  Remove retention opt-in provisioning/read-back; `ensureContainer` retains
+  ordinary CRUD provisioning and does not change existing AVAD policies.
+  Earlier beta feed callers must remove those usages or stay on the earlier beta.
+  See [re-enablement](../docs/guide.md#change-feeds).
 - Replace the default provider JAR with provider-local relocated Azure SDK,
   Jackson, Reactor, Netty and other Java dependencies. Preserve the explicit JPMS
   module name, services, multi-release classes and prefixed Netty native resources.
@@ -23,10 +31,7 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   category-based application switches, metrics and custom retry policies;
   `retryable` remains false. No payload-size check or other status mapping is
   changed.
-- Use detached Maps for Cosmos writes and point reads, and Object change-feed
-  payloads with null meaning no available image; native Cosmos serialization remains.
-  Preserve supplied empty AVAD bodies and envelope/metadata identity fallback,
-  but do not expose the transport envelope as a missing image.
+- Use detached Maps for Cosmos writes and point reads; native Cosmos serialization remains.
   The API no longer supplies/pins application Jackson, but the native Cosmos
   SDK still depends on Jackson, now isolated by the separate packaging change above.
   Common write validation now rejects null document roots before native I/O.

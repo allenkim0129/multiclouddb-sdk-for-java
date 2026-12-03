@@ -2,6 +2,10 @@
 
 This is a technology-agnostic model for the portable contract.
 
+**Current release override:** Change Feed entities, cursor callbacks and retention
+settings below describe deferred/historical design and are not exported or
+packaged in this release. See the [release scope](spec.md#current-release-override-change-feed-deferred).
+
 ## Entities
 
 ### Provider

@@ -6,6 +6,14 @@ and architecture overview, see the [Getting Started](getting-started.md) guide. 
 portable API surface and error mapping reference, see
 [Compatibility](compatibility.md).
 
+**Release scope:** Change Feed is temporarily excluded pending
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+Feed types, client/SPI methods, cursor serialization and retention configuration
+are absent from this release. This is intentionally breaking for older beta
+Change Feed users; CRUD, queries and query continuation tokens remain available.
+Feed-specific examples, payload rules and callback sections retained below are
+**historical/deferred design**, not APIs supported by this revision.
+
 The Map boundary accepts null, boolean, string, supported finite numbers, Lists
 and string-keyed Maps. Binary/embedded objects are not supported inputs.
 Applications may explicitly map bytes to ordinary text; the SDK does not infer
@@ -521,9 +529,9 @@ not changed by this increment.
 
 Applications explicitly map Java objects to `Map<String, Object>` and map returned
 data back themselves. Multicloud does not discover POJOs, invoke a POJO mapper
-or ship a mapping interface, codec hierarchy or serializer module. Separate
-[JSON syntax callbacks](#application-owned-json-processing) handle cursor
-persistence, not POJO mapping or provider storage encoding.
+or ship a mapping interface, codec hierarchy or serializer module.
+The [historical JSON callback design](#application-owned-json-processing) concerns
+deferred Change Feed persistence, not current POJO mapping or provider storage encoding.
 
 For example, use an application-configured Jackson mapper to save and read a
 customer. Jackson is an optional **application dependency**, not an SDK requirement
@@ -646,14 +654,17 @@ Keep query/filter values consistent with the chosen String representation.
 
 Callers must not mutate inputs or nested containers during the **entire
 synchronous write**. The SDK neither mutates them nor retains them after return.
-Point-read/feed Maps and Lists are detached and mutable. QueryPage retains an
+Point-read Maps and Lists are detached and mutable. QueryPage retains an
 unmodifiable list and top-level row Maps, with nested mutability. Released
 numeric conversion behavior remains. Writes follow the
 [32-level nesting contract and native size enforcement](#document-size-enforcement).
 These detachment guarantees describe provider-returned data. Directly constructing
-`DocumentResult` or `ChangeEvent` retains the supplied payload, without copying it.
+`DocumentResult` retains the supplied payload, without copying it.
 
 #### Change-feed payloads
+
+**Deferred design only:** `ChangeEvent` and the feed readers are not shipped in
+this release. The following rules record the earlier implementation.
 
 ChangeEvent data may be partial, a before-image, an array, a scalar or null.
 Use `event.data() != null` to check for a payload. Top-level null means no
@@ -685,6 +696,11 @@ These rules normalize available native images, not a guarantee of complete
 post-images for every event or native configuration.
 
 #### Migrating from beta.2
+
+**Change Feed migration:** remove Change Feed calls/configuration or remain on
+the earlier beta until the feature is reintroduced. There is no runtime switch
+to restore it. The feed-specific migration notes below are historical and do not
+provide an upgrade path for this release.
 
 Against released API **0.1.0-beta.2**, write signatures remain Maps,
 `DocumentResult.document()` changes from ObjectNode to Map, and
@@ -929,6 +945,10 @@ Native database limits remain separate: Spanner's native JSON-column nesting
 limit does not apply to JSON encoded inside the SDK's marked STRING columns.
 
 ### Application-owned JSON processing
+
+**Deferred design only:** cursor callbacks and persistence types are not included
+in this release. The following example describes the earlier cursor API and must
+be revised when the client-level cursor changes are integrated.
 
 For common cursor persistence, this is **JSON to/from neutral values**, separate
 from the optional POJO mapping above. Supply `Function<Object, String> serialize` and
@@ -1825,6 +1845,23 @@ QueryRequest q = QueryRequest.builder()
 
 ## Change Feeds
 
+**Not included in this release.** The binary, source and Javadoc artifacts do not
+include the Change Feed package, client/SPI operations or retention configuration.
+All three providers report `CHANGE_FEED` and `EXTENDED_CHANGE_FEED_HISTORY` as
+unsupported. Existing native streams/policies are not deleted or modified.
+
+**Re-enablement:** after this release, revert the Change Feed exclusion change,
+then integrate
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134),
+resolving its cursor API and documentation changes together. Restore and run the
+API/provider tests and cross-provider feed conformance suites, update capability
+declarations, and remove the temporary release-boundary assertions and deferral
+notices before publishing. Do not re-enable the old cursor surface alone.
+No automatic re-enablement or merge is configured.
+
+The remainder of this section and the retention section below are retained as
+**historical/deferred design**, not a supported workflow for this release.
+
 Change feeds let you read the **ordered stream of modifications** (`CREATE`,
 `UPDATE`, `DELETE`) to a collection, so downstream systems can react to data
 changes without polling the full collection. The SDK exposes a single portable
@@ -2044,6 +2081,9 @@ checkpointing, not as a precise clock reading.
 ---
 
 ## Extending change-feed history beyond 24 hours
+
+**Deferred design only:** no retention opt-in or feed provisioning is available
+in this release. See [release scope and re-enablement](#change-feeds).
 
 The portable change-feed read path ships with a 24-hour history floor on
 every provider. To request a longer server-side retention window, opt in via

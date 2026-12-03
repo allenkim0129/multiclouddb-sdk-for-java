@@ -247,46 +247,12 @@ Change **only** the properties file - no code changes required:
 
 ---
 
-## 7. Read Change Events
+## 7. Change Feed Release Status
 
-Subscribe to inserts, updates and deletes with three primitives —
-`ChangeFeedCursor` (opaque, persistable position), `listCursors` (one cursor
-per provider partition), and `readChanges` (one page at a time).
-
-For persistence, use `serialize` from the
-[JSON callback example](guide.md#application-owned-json-processing);
-in-memory cursors do not require JSON configuration.
-`persist(String)` below is your application's durable checkpoint function, not
-an SDK method. Supply its implementation and the JSON callback before compiling
-this method-body fragment; handle interruption or declare `InterruptedException`.
-
-```java
-ResourceAddress orders = new ResourceAddress("appdb", "orders");
-
-// Start from the live tip — historical events are skipped.
-ChangeFeedCursor cursor = ChangeFeedCursor.now();
-
-while (true) {
-    ChangeFeedPage page = client.readChanges(orders, cursor);
-
-    for (ChangeEvent ev : page.events()) {
-        System.out.printf("%s %s @ %s%n",
-                ev.type(), ev.key(), ev.commitTimestamp());
-    }
-
-    cursor = page.nextCursor();
-    persist(cursor.toToken(serialize)); // resume from this point on restart
-
-    if (!page.hasMore()) Thread.sleep(500);
-}
-```
-
-> **Provisioning required.** Cosmos containers must enable AVAD mode for the
-> SDK to surface `DELETE`; DynamoDB tables need `StreamSpecification(NEW_AND_OLD_IMAGES)`;
-> Spanner needs `CREATE CHANGE STREAM <collection>_changes FOR <collection>
-> OPTIONS (value_capture_type = 'NEW_ROW')`. See [guide.md - Change Feeds](guide.md#change-feeds)
-> for full setup, multi-thread patterns, expired-cursor recovery, and
-> per-provider semantics.
+Change Feed is excluded from this release while the cursor API is finalized.
+Older beta Change Feed examples do not compile against this revision.
+CRUD, queries and query continuation-token pagination remain available.
+See [release scope and re-enablement](guide.md#change-feeds).
 
 ---
 

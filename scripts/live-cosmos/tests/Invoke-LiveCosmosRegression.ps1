@@ -1641,7 +1641,7 @@ $tamperedOutput
   $multiReleaseArchive = Join-Path $providerFixtures `
     'inner-class-multi-release-shadow.jar'
   $providerInnerResource =
-    'com/multiclouddb/provider/cosmos/CosmosChangeFeedReader$WarmupResult.class'
+    'com/multiclouddb/provider/cosmos/CosmosExpressionTranslator$1.class'
   Assert-True -Condition (Test-Path -LiteralPath (
       Join-Path $fixtureRoot (
         "multiclouddb-provider-cosmos/target/classes/$providerInnerResource")
@@ -1652,7 +1652,7 @@ $tamperedOutput
       "META-INF/versions/17/$providerInnerResource" = [byte[]]@(0)
     })
   Invoke-ProviderMetadataFailureCase -Name 'multi-release-shadow' `
-    -Expected 'CosmosChangeFeedReader$WarmupResult' `
+    -Expected 'CosmosExpressionTranslator$1' `
     -FixtureRoot $fixtureRoot -FixtureTemp $fixtureTemp `
     -RunnerScript $fixtureRunner -BaseEnvironment $environment `
     -ClasspathPrepend $multiReleaseArchive

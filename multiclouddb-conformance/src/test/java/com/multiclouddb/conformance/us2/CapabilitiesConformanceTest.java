@@ -84,6 +84,14 @@ public abstract class CapabilitiesConformanceTest {
     }
 
     @Test
+    void changeFeedIsDeferred() throws Exception {
+        try (MulticloudDbClient client = ConformanceHarness.createClient(provider())) {
+            assertFalse(client.capabilities().isSupported(Capability.CHANGE_FEED));
+            assertFalse(client.capabilities().isSupported(Capability.EXTENDED_CHANGE_FEED_HISTORY));
+        }
+    }
+
+    @Test
     void providerIdMatchesConfig() throws Exception {
         try (MulticloudDbClient client = ConformanceHarness.createClient(provider())) {
             assertEquals(provider(), client.providerId());

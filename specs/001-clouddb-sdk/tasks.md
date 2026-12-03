@@ -13,6 +13,14 @@ applications/providers/tests, not the common API runtime.
 
 ## Format: `- [ ] T### [P?] [US?] Description with file path`
 
+**Release override:** completed feed-related tasks below record earlier work,
+not shipped functionality in this release. Change Feed, its cursor API and
+retention provisioning are deferred pending
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+Reintroduction must restore the removed feed tests, integrate the final cursor
+API, re-run cross-provider conformance and remove deferral-boundary checks.
+See [release scope](spec.md#current-release-override-change-feed-deferred).
+
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[US#]**: User story label (required for story phases only)
 

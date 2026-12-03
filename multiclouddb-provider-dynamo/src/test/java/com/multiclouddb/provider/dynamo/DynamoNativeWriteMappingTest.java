@@ -9,8 +9,6 @@ import org.mockito.MockedStatic;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClientBuilder;
 import software.amazon.awssdk.services.dynamodb.model.*;
-import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClient;
-import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClientBuilder;
 
 import java.time.Instant;
 import java.util.*;
@@ -68,18 +66,13 @@ class DynamoNativeWriteMappingTest {
     @Test
     void dynamoAllWriteOperationsMatchLegacyNativeRequests() throws Exception {
         DynamoDbClient sdk = mock(DynamoDbClient.class);
-        DynamoDbStreamsClient streams = mock(DynamoDbStreamsClient.class);
         DynamoDbClientBuilder builder = mock(DynamoDbClientBuilder.class, RETURNS_SELF);
-        DynamoDbStreamsClientBuilder streamBuilder = mock(DynamoDbStreamsClientBuilder.class, RETURNS_SELF);
         when(builder.build()).thenReturn(sdk);
-        when(streamBuilder.build()).thenReturn(streams);
         PutItemResponse response = mock(PutItemResponse.class);
         when(response.responseMetadata()).thenReturn(mock(DynamoDbResponseMetadata.class));
         when(sdk.putItem(any(PutItemRequest.class))).thenReturn(response);
-        try (MockedStatic<DynamoDbClient> clients = mockStatic(DynamoDbClient.class);
-             MockedStatic<DynamoDbStreamsClient> streamClients = mockStatic(DynamoDbStreamsClient.class)) {
+        try (MockedStatic<DynamoDbClient> clients = mockStatic(DynamoDbClient.class)) {
             clients.when(DynamoDbClient::builder).thenReturn(builder);
-            streamClients.when(DynamoDbStreamsClient::builder).thenReturn(streamBuilder);
             try (MulticloudDbClient client = MulticloudDbClientFactory.create(MulticloudDbClientConfig.builder()
                     .provider(ProviderId.DYNAMO).connection(Map.of("region", "us-east-1")).build())) {
                 for (Map<String, Object> input : fixtures()) {

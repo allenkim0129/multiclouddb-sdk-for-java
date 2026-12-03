@@ -33,7 +33,6 @@ import com.google.cloud.spanner.ResultSet;
 import com.google.cloud.spanner.Spanner;
 import com.google.cloud.spanner.SpannerException;
 
-import java.time.Duration;
 import java.util.Map;
 import com.google.cloud.spanner.SpannerOptions;
 import com.google.cloud.spanner.Statement;
@@ -163,7 +162,6 @@ public class SpannerProviderClient implements MulticloudDbProviderClient {
     private final String projectId;
     private final String instanceId;
     private final String databaseId;
-    private final SpannerChangeFeedReader changeFeedReader;
     private final boolean emulatorMode;
     private volatile boolean closed = false;
 
@@ -206,8 +204,6 @@ public class SpannerProviderClient implements MulticloudDbProviderClient {
         this.spanner = builder.build().getService();
         this.databaseClient = spanner.getDatabaseClient(
                 DatabaseId.of(projectId, instanceId, databaseId));
-        this.changeFeedReader = SpannerChangeFeedReader.create(
-                ProviderId.SPANNER, this.databaseClient, config);
         LOG.info("Spanner client created for project={}, instance={}, database={}, emulator={}",
                 projectId, instanceId, databaseId, emulatorHost != null ? emulatorHost : "none");
     }
@@ -391,15 +387,14 @@ public class SpannerProviderClient implements MulticloudDbProviderClient {
      * <b>Why INSERT_OR_UPDATE rather than REPLACE.</b> A Spanner {@code REPLACE}
      * mutation on an existing row is internally a delete-then-insert and surfaces in
      * change streams as {@code mod_type=INSERT} (i.e.,
-     * {@link com.multiclouddb.api.changefeed.ChangeType#CREATE}). That breaks
+     * {@code CREATE}). That breaks
      * cross-provider change-feed parity: Cosmos AVAD and DynamoDB Streams both
      * report a second upsert of an existing key as {@code UPDATE} / {@code MODIFY},
-     * which the SDK maps to {@link com.multiclouddb.api.changefeed.ChangeType#UPDATE}.
+     * rather than an insert.
      * {@code INSERT_OR_UPDATE} preserves the same observable upsert semantics for
      * reads (via {@code FIELD_DATA} filtering) while emitting {@code mod_type=INSERT}
      * on first write and {@code mod_type=UPDATE} on subsequent writes of the same
-     * key, matching the conformance contract asserted by
-     * {@code ChangeFeedConformanceTest.updateEventSurfacesAfterUpsert}.
+     * key.
      *
      * @param address  the logical database + collection
      * @param key      the document key
@@ -846,24 +841,6 @@ public class SpannerProviderClient implements MulticloudDbProviderClient {
         }
     }
 
-    // ── Change Feed ─────────────────────────────────────────────────────────
-
-    @Override
-    public java.util.List<com.multiclouddb.api.changefeed.ChangeFeedCursor> listCursors(
-            ResourceAddress address) {
-        checkOpen(OperationNames.LIST_CURSORS);
-        return changeFeedReader.listCursors(address);
-    }
-
-    @Override
-    public com.multiclouddb.api.changefeed.ChangeFeedPage readChanges(
-            ResourceAddress address,
-            com.multiclouddb.api.changefeed.ChangeFeedCursor cursor,
-            OperationOptions options) {
-        checkOpen(OperationNames.READ_CHANGES);
-        return changeFeedReader.readChanges(address, cursor, options);
-    }
-
     // ── Provisioning ────────────────────────────────────────────────────────
 
     /**
@@ -1001,13 +978,6 @@ public class SpannerProviderClient implements MulticloudDbProviderClient {
             Statement checkStmt = Statement.of(
                     String.format(SpannerConstants.QUERY_TABLE_EXISTS_PROBE, tableName));
             try (ResultSet rs = databaseClient.singleUse().executeQuery(checkStmt)) {
-                // If we get here, table exists. Do NOT early-return — fall
-                // through so the change-stream provisioning block below also
-                // runs for callers that flipped on
-                // ChangeFeedConfig.extendedRetention(...) AFTER the table was
-                // first created (the most common upgrade path). The DDL block
-                // is idempotent (swallows "Duplicate name in schema") so the
-                // re-run is safe and cheap when no opt-in is set.
                 LOG.info("Spanner table already exists: {}", tableName);
                 tableExists = true;
             }
@@ -1056,214 +1026,6 @@ public class SpannerProviderClient implements MulticloudDbProviderClient {
             }
         }
 
-        // If the user opted in to extended change-feed retention, ensure the
-        // companion Spanner CHANGE STREAM exists with the requested
-        // retention_period option. This is idempotent: if the stream already
-        // exists we swallow "Duplicate name in schema". The change-stream
-        // name follows the convention used by SpannerChangeFeedReader
-        // (default: <table>_changes) so the reader transparently picks it up.
-        if (config.changeFeed().hasExtendedRetention()) {
-            Duration retention = config.changeFeed().extendedRetention().orElseThrow();
-            // Resolve the stream name the same way SpannerChangeFeedReader does
-            // so the connection-override key `changeStream.<collection>` does
-            // not cause a producer/consumer mismatch: a user with the override
-            // set and the opt-in set would otherwise provision an orphan
-            // <table>_changes stream (still accruing change-data-volume cost)
-            // and read from the un-extended override stream.
-            String streamName = config.connection().getOrDefault(
-                    "changeStream." + tableName, tableName + "_changes");
-            // value_capture_type='NEW_ROW' is REQUIRED — the reader's extractValues
-            // pipeline assumes the entire current row arrives in mods.new_values
-            // (so per-field FIELD_DATA filtering produces the documented full-
-            // document payload on UPDATE). Spanner's default value_capture_type is
-            // OLD_AND_NEW_VALUES, under which mods.new_values carries ONLY the
-            // columns mutated by each write — silently dropping unchanged columns
-            // on every UPDATE event. Omitting this option would make
-            // SDK-provisioned streams emit a different payload shape than operator-
-            // provisioned streams (the documented out-of-band DDL also specifies
-            // NEW_ROW), introducing silent cross-provider divergence within Spanner
-            // itself depending on whose CREATE ran.
-            String streamDdl = "CREATE CHANGE STREAM " + streamName + " FOR " + tableName
-                    + " OPTIONS ("
-                    + "value_capture_type = 'NEW_ROW', "
-                    + "retention_period = '" + formatRetentionPeriod(retention) + "'"
-                    + ")";
-            try {
-                DatabaseAdminClient adminClient = spanner.getDatabaseAdminClient();
-                adminClient.updateDatabaseDdl(instanceId, databaseId, List.of(streamDdl), null).get();
-                LOG.info("Created Spanner change stream '{}' on table '{}' with retention {}",
-                        streamName, tableName, retention);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new MulticloudDbException(new MulticloudDbError(
-                        MulticloudDbErrorCategory.TRANSIENT_FAILURE,
-                        "Interrupted while creating Spanner change stream: " + streamName,
-                        ProviderId.SPANNER, OperationNames.ENSURE_CONTAINER, true, null), e);
-            } catch (Exception e) {
-                Throwable cause = e instanceof java.util.concurrent.ExecutionException ee ? ee.getCause() : e;
-                String causeMsg = cause != null && cause.getMessage() != null ? cause.getMessage() : "";
-                if (causeMsg.contains(SpannerConstants.DDL_ERR_DUPLICATE_NAME)) {
-                    // The change stream already exists. Read back its active
-                    // retention_period and refuse to silently honour a mismatch:
-                    // a caller flipping from extendedRetention(3d) to (7d) would
-                    // otherwise see the call succeed while the on-disk stream
-                    // stays at 3d, and only discover the gap days later when
-                    // PROVIDER_TRIMMED arrives far from the offending call.
-                    // Cosmos throws UNSUPPORTED_CAPABILITY(extended_retention_not_enacted)
-                    // on the same scenario (CosmosProviderClient#ensureContainer);
-                    // Spanner must mirror that to keep providerDetails portable.
-                    Duration activeRetention = readChangeStreamRetention(streamName);
-                    if (activeRetention != null && !activeRetention.equals(retention)) {
-                        throw new MulticloudDbException(new MulticloudDbError(
-                                MulticloudDbErrorCategory.UNSUPPORTED_CAPABILITY,
-                                "Spanner change stream '" + streamName
-                                        + "' already exists with retention_period=" + activeRetention
-                                        + ", but the caller requested extendedRetention(" + retention + "). "
-                                        + "Spanner cannot self-heal an in-place CREATE — run ALTER CHANGE STREAM "
-                                        + streamName + " SET OPTIONS (retention_period = '"
-                                        + formatRetentionPeriod(retention) + "') out of band, "
-                                        + "or revert the opt-in to extendedRetention(" + activeRetention + ").",
-                                ProviderId.SPANNER, OperationNames.ENSURE_CONTAINER, false,
-                                Map.of("reason", "extended_retention_not_enacted",
-                                        "capability", com.multiclouddb.api.Capability.EXTENDED_CHANGE_FEED_HISTORY,
-                                        "requestedRetention", retention.toString(),
-                                        "activeRetention", activeRetention.toString())), cause);
-                    }
-                    if (activeRetention == null) {
-                        // INFORMATION_SCHEMA read-back returned no row, or its
-                        // value did not parse to a Duration. We cannot prove
-                        // the live stream matches the requested retention, so
-                        // we do not claim it does — log loudly enough for an
-                        // operator chasing retention drift to find this path.
-                        LOG.warn("Spanner change stream '{}' already exists, but active retention_period "
-                                + "could not be read back from INFORMATION_SCHEMA.CHANGE_STREAM_OPTIONS — "
-                                + "skipping drift check. Requested extendedRetention({}) may or may not "
-                                + "be enacted; verify with: SELECT option_value FROM "
-                                + "INFORMATION_SCHEMA.CHANGE_STREAM_OPTIONS WHERE change_stream_name = '{}' "
-                                + "AND option_name = 'retention_period'", streamName, retention, streamName);
-                    } else {
-                        LOG.debug("Spanner change stream already exists with matching retention: {}", streamName);
-                    }
-                } else if (cause instanceof SpannerException se
-                        && se.getErrorCode() == ErrorCode.INVALID_ARGUMENT
-                        && causeMsg.toLowerCase(java.util.Locale.ROOT).contains("retention_period")) {
-                    // Spanner rejects retention_period values outside its native bounds
-                    // (default max 7d, up to 1y with extended retention enabled).
-                    // Surface this as a portable UNSUPPORTED_CAPABILITY tagged
-                    // retention_exceeds_native_max so callers don't have to substring-
-                    // match the message to disambiguate from generic INVALID_ARGUMENT.
-                    throw new MulticloudDbException(new MulticloudDbError(
-                            MulticloudDbErrorCategory.UNSUPPORTED_CAPABILITY,
-                            "Spanner change stream retention_period " + retention
-                                    + " exceeds the database's native maximum. "
-                                    + "Default max is 7 days; up to 1 year is available only "
-                                    + "when the database is configured for extended retention. "
-                                    + "Reduce ChangeFeedConfig.extendedRetention(...) or "
-                                    + "enable extended-retention support on the Spanner database. "
-                                    + "Underlying message: " + causeMsg,
-                            ProviderId.SPANNER, OperationNames.ENSURE_CONTAINER, false,
-                            Map.of("reason", "retention_exceeds_native_max",
-                                    "requestedRetention", retention.toString())), cause);
-                } else if (cause instanceof SpannerException se) {
-                    throw SpannerErrorMapper.map(se, OperationNames.ENSURE_CONTAINER);
-                } else {
-                    throw new MulticloudDbException(new MulticloudDbError(
-                            MulticloudDbErrorCategory.PROVIDER_ERROR,
-                            "Failed to create Spanner change stream: " + streamName,
-                            ProviderId.SPANNER, OperationNames.ENSURE_CONTAINER, false, null),
-                            cause);
-                }
-            }
-        }
-    }
-
-    /**
-     * Reads back the active {@code retention_period} option of an existing
-     * Spanner change stream via
-     * {@code INFORMATION_SCHEMA.CHANGE_STREAM_OPTIONS}. Returns {@code null}
-     * if the option is absent, the stream row is missing, or the value fails
-     * to parse — callers (currently the duplicate-name catch in
-     * {@link #ensureContainer(ResourceAddress)}) treat {@code null} as
-     * "cannot verify, fall through to the prior log-and-continue behaviour"
-     * so a transient INFORMATION_SCHEMA hiccup does not crash an otherwise
-     * successful provisioning re-run.
-     * <p>
-     * Package-private and instance-scoped so the duplicate-name catch can
-     * reuse the live {@code databaseClient} (no separate admin RPC required).
-     */
-    Duration readChangeStreamRetention(String streamName) {
-        try {
-            Statement stmt = Statement.newBuilder(
-                    "SELECT OPTION_VALUE FROM INFORMATION_SCHEMA.CHANGE_STREAM_OPTIONS "
-                            + "WHERE CHANGE_STREAM_NAME = @name AND OPTION_NAME = 'retention_period'")
-                    .bind("name").to(streamName)
-                    .build();
-            try (ResultSet rs = databaseClient.singleUse().executeQuery(stmt)) {
-                if (!rs.next()) return null;
-                String raw = rs.getString(0);
-                if (raw == null || raw.isEmpty()) return null;
-                return parseRetentionPeriod(raw);
-            }
-        } catch (Exception e) {
-            LOG.debug("Could not read back Spanner change stream '{}' retention_period: {}",
-                    streamName, e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Inverse of {@link #formatRetentionPeriod(Duration)}: parses Spanner's
-     * {@code retention_period} option-value back into a {@link Duration}.
-     * Spanner stores the option value as the same {@code Ns}/{@code Nm}/
-     * {@code Nh}/{@code Nd} string the SDK emits, optionally surrounded by
-     * single quotes (the value is wire-formatted as a SQL string literal).
-     * Returns {@code null} on any parse failure so the caller can fall
-     * through to the existing log-and-continue path rather than mis-typing
-     * a different retention.
-     */
-    static Duration parseRetentionPeriod(String raw) {
-        if (raw == null) return null;
-        String trimmed = raw.trim();
-        if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length() >= 2) {
-            trimmed = trimmed.substring(1, trimmed.length() - 1);
-        }
-        if (trimmed.isEmpty()) return null;
-        char suffix = trimmed.charAt(trimmed.length() - 1);
-        String numPart = trimmed.substring(0, trimmed.length() - 1);
-        long n;
-        try {
-            n = Long.parseLong(numPart);
-        } catch (NumberFormatException nfe) {
-            return null;
-        }
-        switch (suffix) {
-            case 's': return Duration.ofSeconds(n);
-            case 'm': return Duration.ofMinutes(n);
-            case 'h': return Duration.ofHours(n);
-            case 'd': return Duration.ofDays(n);
-            default:  return null;
-        }
-    }
-
-    /**
-     * Formats a JDK {@link Duration} as a Spanner {@code retention_period}
-     * options string. Spanner accepts the suffixes {@code s} (seconds),
-     * {@code m} (minutes), {@code h} (hours), {@code d} (days). We pick the
-     * coarsest suffix that exactly represents the value to keep DDL diffs
-     * stable (so the same {@code Duration} always emits the same string).
-     */
-    static String formatRetentionPeriod(Duration retention) {
-        // Round up when there is sub-second residue so a Duration like
-        // 24h + 1ms (the smallest builder-accepted opt-in above the portable
-        // baseline) never silently truncates to 24h — that would revert the
-        // opt-in to the portable baseline and break the
-        // ChangeFeedConfig.extendedRetention("strictly greater than 24h")
-        // contract.
-        long seconds = retention.getSeconds() + (retention.getNano() > 0 ? 1 : 0);
-        if (seconds % 86_400L == 0) return (seconds / 86_400L) + "d";
-        if (seconds % 3_600L == 0)  return (seconds / 3_600L)  + "h";
-        if (seconds % 60L == 0)     return (seconds / 60L)     + "m";
-        return seconds + "s";
     }
 
     // ---- Internal helpers ----

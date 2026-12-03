@@ -7,6 +7,20 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking, temporary release exclusion:** remove the public
+  `com.multiclouddb.api.changefeed` package, `listCursors` / `readChanges`
+  client and SPI methods, cursor serialization, `ChangeFeedConfig`,
+  `changeFeed(...)` configuration, `CURSOR_EXPIRED` and feed operation constants.
+  Types are absent from binary/source/Javadoc artifacts, not just unexported
+  by JPMS. The feed capability names remain for discovery but all built-in
+  providers declare them unsupported. Older beta Change Feed callers must
+  remove those usages or remain on the earlier beta; CRUD/query pagination
+  is unchanged. Reintroduce the feature with the finalized cursor API from
+  [microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+  See [re-enablement](../docs/guide.md#change-feeds).
+
 ### Changed
 
 - **Breaking:** Limit create/update/upsert document numbers to Integer/Long in
@@ -17,37 +31,17 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   preservation. No implicit conversion is added. Query/read/feed/cursor policies
   remain unchanged; readable documents can fail when written back.
   ([PR #131](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/131))
-- **Breaking:** Narrow cursor deserializer callback numeric results to the exact
-  Byte, Short, Integer, Long, Float, Double, BigInteger and BigDecimal classes.
-  Previously accepted BigInteger/BigDecimal subclasses now fail with the existing
-  unsupported-neutral-value `IllegalStateException`, preventing overridden
-  `toString()` from introducing locale-dependent cursor text. Standard numeric
-  coercion, scale/exponent text and cursor wire behavior are unchanged.
 - Validate shared Map/List subgraphs once per call, retaining cycle checks and
-  checking cached subtree height at every write-depth reuse. Cursor callback
-  results use the same completed-identity approach without a document-depth
-  limit. This bounds validation traversal, not native serialization expansion.
-- Keep invalid cursor retention values out of error messages and sanitize runtime
-  failures while accessing callback results. Malformed retention fields retain
-  `MALFORMED`; callback contract/access failures use `IllegalStateException`
-  without original messages, causes or suppressed exceptions.
-  ([PR #122](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/122))
-- Normalize unavailable change-feed images to `data() == null` rather than
-  synthesizing an empty object or returning a Cosmos transport envelope.
-  Alongside the JsonNode-to-Object migration, callers use `data() != null` for
-  payload availability; an empty Map and null-valued fields remain distinct.
-  The earlier API already allowed null data; this changes image normalization,
-  not whether null is legal. Events retain their metadata without a payload.
-  ([PR #122](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/122))
+  checking cached subtree height at every write-depth reuse.
+  This bounds validation traversal, not native serialization expansion.
 - **Breaking:** Remove the existing 399 KiB logical JSON size gate; native
   SDKs/services decide size acceptance, which can differ across providers.
   Common create/update/upsert validation now permits 32 nested Map/List levels
   below the root Map (depth zero), retaining neutral-type, key, finite-number
   and cycle checks. Input validation does not guarantee native storage success.
   ([PR #122](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/122))
-- **Breaking:** Replace Jackson payload types with Map/Object in point-read
-  and change-feed results; applications own object mapping. Cursor persistence
-  now requires explicit JSON callbacks, retaining existing JSON token compatibility.
+- **Breaking:** Replace Jackson payload types with Maps in point-read
+  results; applications own object mapping.
   Writes reject null roots, non-finite numbers and formerly implicitly serialized
   values outside the supported Map/List/scalar vocabulary; applications map them
   explicitly and declare their own Jackson dependencies/JPMS requirements if used.

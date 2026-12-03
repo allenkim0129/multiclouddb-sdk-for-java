@@ -5,6 +5,14 @@
 
 ## Summary
 
+**Current release override:** Change Feed, cursor persistence and extended-retention
+provisioning are deferred until
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134)
+is ready. Feed-related implementation details below are historical/future scope.
+Exclude the public surface and provider readers from artifacts, declare both feed
+capabilities unsupported on every provider, and preserve CRUD/query behavior.
+See [the specification override](spec.md#current-release-override-change-feed-deferred).
+
 Add a portable query expression language to the Multicloud DB SDK. Developers write WHERE-clause filters using a SQL-subset syntax with named `@param` parameters and five portable functions (`starts_with`, `contains`, `field_exists`, `string_length`, `collection_size`). Each provider adapter translates portable expressions into the provider's native query format:
 
 - **Cosmos DB** → Cosmos SQL (`SELECT * FROM c WHERE c.<field> ...`)

@@ -498,13 +498,19 @@ for (Capability cap : caps.all()) {
 | Transactions | ✓ | ✓ | ✓ |
 | Batch operations | ✓ | ✓ | ✓ |
 | Strong consistency | ✓ | ✓ | ✓ |
-| Change feed | ✓ | ✓ | ✓ |
+| Change feed | Deferred | Deferred | Deferred |
 | **Result limit** (`Top N`) | ✓ | ✓ (per-page) | ✓ |
 | **ORDER BY** | ✓ | ✗ | ✓ |
 | **Row-level TTL** | ✓ | ✓ | ✗ |
 | **Write timestamp / metadata** | ✓ | ✗ | ✗ |
 
 ---
+
+Change Feed is excluded from this release pending the cursor API changes in
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+This intentionally breaks older beta Change Feed callers: its types, client/SPI
+methods and configuration are absent, not merely disabled at runtime.
+CRUD, queries and query continuation tokens are unaffected.
 
 ## Result Set Control
 

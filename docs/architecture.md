@@ -37,7 +37,8 @@ In this development reactor, the root POM coordinates API/Cosmos/Dynamo
 the same revision; see [Quick Start](getting-started.md#2-add-dependencies).
 
 The common API has no runtime JSON-library dependency. Applications own object
-mapping and cursor JSON callbacks. Each provider's default published JAR embeds
+mapping. Change Feed and its cursor JSON API are deferred for this release.
+Each provider's default published JAR embeds
 its native SDK and Java dependencies under its own
 `com.multiclouddb.shaded.{cosmos,dynamo,spanner}` namespace. This includes Cosmos
 Jackson, DynamoDB's AWS JSON stack and Spanner's production Gson (Jackson remains

@@ -232,6 +232,9 @@ public final class ConformanceHarness {
             String privatePackage = "com/multiclouddb/shaded/" + provider + "/";
             var descriptor = ModuleFinder.of(jar).findAll().iterator().next().descriptor();
             require(!descriptor.isAutomatic(), "Explicit JPMS descriptor lost: " + jar);
+            require(descriptor.exports().stream().noneMatch(export ->
+                            export.source().startsWith("com.multiclouddb.api.changefeed")),
+                    "Deferred change-feed package exported: " + name);
             for (String pkg : descriptor.packages()) {
                 require(allPackages.add(pkg), "Split JPMS resource/class package: " + pkg);
             }
@@ -246,6 +249,9 @@ public final class ConformanceHarness {
                 for (var entry : Collections.list(archive.entries())) {
                     String original = entry.getName();
                     String resource = original.replaceFirst("^META-INF/versions/[0-9]+/", "");
+                    require(!resource.startsWith("com/multiclouddb/api/changefeed/")
+                                    && !resource.matches("com/multiclouddb/provider/[^/]+/[^/]*ChangeFeed[^/]*\\.class"),
+                            "Deferred change-feed implementation shipped: " + name + ": " + resource);
                     require(!original.matches("META-INF/.*\\.(SF|DSA|RSA)"), "Stale signature: " + original);
                     if (!resource.endsWith(".class") || resource.equals("module-info.class")) continue;
                     require(resource.startsWith(ownPackage) || (!api && resource.startsWith(privatePackage)),
@@ -418,11 +424,6 @@ public final class ConformanceHarness {
                 "Spanner stored JSON did not round-trip");
         require(List.of("text", "n").equals(method(rowMapper, "fieldNames", String.class)
                 .invoke(null, "[\"text\",\"n\"]")), "Spanner field metadata changed");
-        Map<String, Object> feed = new LinkedHashMap<>(Map.of(
-                "partitionKey", "pk", "text", "value", "stale", "old", "data", "[\"text\"]"));
-        require(Map.of("partitionKey", "pk", "text", "value").equals(method(Class.forName(
-                "com.multiclouddb.provider.spanner.SpannerChangeFeedReader"), "filterByFieldData", Object.class)
-                .invoke(null, feed)), "Spanner change-stream field metadata changed");
         Class<?> mrClass = Class.forName(cosmos + "reactor.netty.resources.DefaultLoopNIO");
         require(mrClass.getResource("DefaultLoopNIO.class").toString().contains("META-INF/versions/17/"),
                 "Relocated Java 17 multi-release implementation was not selected");

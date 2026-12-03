@@ -23,7 +23,7 @@ import java.util.HashSet;
 
 /**
  * Maps Spanner {@link ResultSet} rows to detached neutral Map documents.
- * Also owns persisted JSON encoding and parsing for writes and change feeds.
+ * Also owns persisted JSON encoding and parsing for writes.
  * <p>
  * Supports all common Spanner column types: STRING, INT64, FLOAT64, BOOL,
  * BYTES, TIMESTAMP, DATE, and JSON.

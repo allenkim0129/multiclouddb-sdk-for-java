@@ -7,15 +7,24 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
-### Added
+### Deferred (not included in this release)
 
 - Change-feed reader backed by Spanner change streams via the `READ_<stream>` TVF (single-use read-only transaction; 5-second bounded window per call). `listCursors` bootstraps the partition tree by calling the TVF with a `NULL` partition token and anchors each cursor''s bookmark at `max(now, childStart)` so `now()` cursors honour their live-tip contract on the emulator. `readChanges` drains a bounded window, absorbs `child_partitions_record` rows (splits/merges), rotates the partition list across partitions, and surfaces `isTerminal()=true` when a cursor''s sole partition closes without children. Each `data_change_record.mod` becomes one `ChangeEvent` with a stable `providerEventId` (`<server_transaction_id>:<commit_ts>:<record_sequence>:<mod_index>`). `INVALID_ARGUMENT` / `NOT_FOUND` / `OUT_OF_RANGE` on the TVF (most commonly a partition token outside the stream''s retention window) is mapped to `CursorExpiredException(reason=PROVIDER_TRIMMED)`.
 - Per-collection change-stream name resolution: defaults to `<collection>_changes`; override via the `changeStream.<collection>` connection key (so producer and reader resolve the same stream when running against an operator-provisioned change stream).
 - Extended-retention provisioning: `SpannerProviderClient.ensureContainer(address)` emits an idempotent `CREATE CHANGE STREAM <name> FOR <table> OPTIONS (value_capture_type = ''NEW_ROW'', retention_period = ''<value>'')` when the user opted in via `ChangeFeedConfig.extendedRetention(...)`, on both the fresh-table and the pre-existing-table paths. `value_capture_type = ''NEW_ROW''` requests new non-key column values in `mods.new_values` (the GoogleSQL default of `OLD_AND_NEW_VALUES` only carries the mutated columns). The duplicate-name path reads back the active `retention_period` from `INFORMATION_SCHEMA.CHANGE_STREAM_OPTIONS` and throws `UNSUPPORTED_CAPABILITY(reason="extended_retention_not_enacted")` (with `requestedRetention` and `activeRetention` in `providerDetails`) when the on-disk retention does not match the request — mirroring Cosmos''s read-back-and-reject so application code that branches on `providerDetails.reason` stays portable. `INVALID_ARGUMENT` from `updateDatabaseDdl(...)` whose message contains the `retention_period` token is re-mapped to `UNSUPPORTED_CAPABILITY(reason="retention_exceeds_native_max")`. `SpannerCapabilities` declares `EXTENDED_CHANGE_FEED_HISTORY_CAP` (default 24h; configurable up to 7d natively).
+### Added
+
 - Typed `CLIENT_CLOSED` envelope replacing prior raw `IllegalStateException` from `checkOpen()`. `close()` is idempotent and the `Spanner` field is `final` again; post-close errors attribute the failing operation (`create` / `read` / `update` / ...) instead of the literal `"checkOpen"`.
 
 ### Changed
 
+- **Temporary release exclusion:** omit the Change Feed reader, client/SPI feed
+  entry points, stream-name setting and extended-retention provisioning pending
+  [microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+  Both feed capabilities are unsupported. CRUD/query and ordinary table
+  provisioning remain available; existing native change streams are untouched.
+  Feed-related entries above are deferred implementation history, not shipped APIs.
+  See [re-enablement](../docs/guide.md#change-feeds).
 - Replace the default provider JAR with provider-local relocated Google Cloud SDK,
   Gson, gRPC/protobuf, Guava and other Java dependencies. API/SLF4J and Conscrypt
   remain external; Conscrypt is a shared JNI exception. Preserve the explicit
@@ -26,12 +35,6 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Make `SpannerRowMapper` and its conversion method package-private provider
   implementation details. Applications should use the portable client API rather
   than calling the native mapper directly.
-- Normalize missing/null change-feed images to null and respect capture mode:
-  `NEW_VALUES`/`NEW_ROW` delete events have no collected payload, even when native
-  old values are `{}`. Collected empty images and null-valued fields are preserved,
-  as are event metadata, numeric decoding and `FIELD_DATA` filtering.
-  A supplied payload is not a guarantee of a complete captured document image.
-  ([PR #122](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/122))
 - Map values to Spanner typed mutations and detached row Maps, preserving
   existing storage formats and numeric conversions. Keep JSON processing
   internal to `SpannerRowMapper` and correct numeric lexical-length accounting.

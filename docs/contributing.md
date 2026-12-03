@@ -112,7 +112,7 @@ mvn test -pl multiclouddb-conformance -Dtest=SpannerConformanceTest
   - Write operations must not modify caller-provided Maps or Lists, or retain
     references to them after the synchronous call returns. Callers must not
     modify these inputs while the call is in progress.
-  - Point-read and change-feed results must be detached from provider-owned
+  - Point-read results must be detached from provider-owned
     data so callers can modify them without affecting SDK or provider state.
   - QueryPage must expose an unmodifiable list and unmodifiable top-level
     row Maps; nested Maps and Lists remain mutable.

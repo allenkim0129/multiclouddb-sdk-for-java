@@ -13,7 +13,7 @@ contract.
 This reference describes the development Map API. Use the exact source-installed
 [module versions](getting-started.md#2-add-dependencies), not older beta
 dependencies with these signatures. Additional application libraries are needed
-only when your own mapping or cursor JSON callbacks use them.
+only when your own object mapping uses them.
 
 ### Key Types
 
@@ -43,21 +43,18 @@ only when your own mapping or cursor JSON callbacks use them.
 | `ExpressionTranslator` | SPI - translates AST to provider-native query syntax |
 | `TranslatedQuery` | Translation result: query string + bound parameters |
 
-### Change-Feed Types (`com.multiclouddb.api.changefeed`)
+### Change Feed (deferred)
 
-| Type | Description |
-|------|-------------|
-| `ChangeFeedCursor` | Opaque, immutable position in a change feed. `now()` mints a sentinel at the live tip; `toToken(serialize)` / `fromToken(token, deserialize)` persist it. |
-| `ChangeFeedPage` | A page of change events plus `nextCursor`, `hasMore`, and `terminal` flags. |
-| `ChangeEvent` | A single change with `key`, `type`, `commitTimestamp`, `data`, and `providerEventId`. |
-| `ChangeType` | Enum: `CREATE`, `UPDATE`, `DELETE`. |
-| `CursorExpiredException` | Thrown when a cursor cannot be honoured (trimmed, aged-out, mismatched). `error().providerDetails().get("reason")` carries the cause. |
-| `ChangeFeedConfig` | Immutable opt-in configuration for change-feed retention. `builder().extendedRetention(Duration)` requests server-side history > 24 h (provider-gated; see `Capability.EXTENDED_CHANGE_FEED_HISTORY`). `defaults()` is the cached no-op singleton; bit-for-bit identical v1 behaviour when not set. |
+The `com.multiclouddb.api.changefeed` package, `listCursors` / `readChanges`,
+cursor persistence and `changeFeed(...)` configuration are not included in this
+release's binary, sources or Javadoc artifacts. This is a breaking removal for
+older beta callers. All providers report `CHANGE_FEED` and
+`EXTENDED_CHANGE_FEED_HISTORY` as unsupported. Reintroduction is deferred until
+the cursor API in
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134)
+is ready; no runtime opt-in is available.
 
-See [guide.md - Change Feeds](guide.md#change-feeds) for the full workflow,
-provisioning prerequisites, and multi-thread pattern.
-
-### Payloads, ownership and JSON callbacks
+### Payloads and ownership
 
 - Writes take non-null `Map<String, Object>` with the
   [supported neutral values](guide.md#supported-values-and-numeric-precision).
@@ -69,16 +66,7 @@ provisioning prerequisites, and multi-thread pattern.
 - `QueryPage.items()` is `List<Map<String, Object>>`. Its list and row Maps are
   shallow read-only copies; nested containers remain mutable. Query parameter
   coercion is not the document-write validation contract.
-- `ChangeEvent.data()` returns Object. Null means unavailable, while a supplied
-  empty Map remains a payload. There is no `hasData()` member or completeness
-  guarantee. Provider-returned payload containers are detached and mutable.
-  Direct `DocumentResult`/`ChangeEvent` constructors retain their supplied data.
-- Cursor persistence takes `Function<Object, String>` and restoration takes
-  `BiFunction<String, Class<?>, Object>` with `Object.class` as the target.
-  No client-level serializer configuration or SDK POJO adapter is implemented.
-  See the [callback compatibility and error contract](guide.md#application-owned-json-processing):
-  parse processing failures become `CURSOR_EXPIRED/MALFORMED`; callback/result
-  contract failures are sanitized `IllegalStateException`s.
+- Direct `DocumentResult` constructors retain their supplied data.
 
 ---
 

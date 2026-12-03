@@ -3,6 +3,13 @@
 The Multicloud DB SDK exposes common API entry points across Azure Cosmos DB,
 Amazon DynamoDB, and Google Cloud Spanner.
 
+**Breaking release exclusion:** Change Feed is deferred pending
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+Its types, client/SPI methods, cursor persistence and retention settings are
+absent, including on the classpath. Older beta Change Feed callers must remove
+those usages or stay on the earlier beta until reintroduction. CRUD, queries
+and query continuation tokens are unaffected.
+
 For point-write operations (`create`, `update`, and `upsert`), provide the data to store as a `Map<String, Object>`. The SDK refers to this data as a **document**. You can use a serializer such as Jackson to convert your application objects into this Map representation before passing them to the SDK.
 
 The SDK does not normalize every native payload shape or numeric representation; see
@@ -70,7 +77,6 @@ QueryPage page = client.query(address, query);
 | **Transactions** | Multi-document transactional operations |
 | **Batch operations** | Batch read/write for throughput efficiency |
 | **Strong consistency** | Strongly-consistent reads |
-| **Change feed** | Change feed / change streams — see [guide.md - Change Feeds](guide.md#change-feeds) |
 
 ### Diagnostics & Error Handling
 
@@ -98,8 +104,7 @@ The raw HTTP or gRPC status code is also available via `error.statusCode()`.
 | `THROTTLED`  | HTTP 429  | ProvisionedThroughputExceededException, ThrottlingException  | RESOURCE_EXHAUSTED  |
 | `TRANSIENT_FAILURE`  | HTTP 449, 500, 502, 503  | HTTP 500–5xx  | UNAVAILABLE  |
 | `PERMANENT_FAILURE`  | -  | ItemCollectionSizeLimitExceededException  | -  |
-| `UNSUPPORTED_CAPABILITY`  | HTTP 400 with AVAD-not-enabled fingerprint (`providerDetails.reason="avad_not_enabled"`)  | `InvalidArgumentException` / `ResourceNotFoundException` for streams not enabled (`reason="stream_not_enabled"`)  | UNIMPLEMENTED, plus change-stream-not-provisioned (`reason="stream_not_enabled"`)  |
-| `CURSOR_EXPIRED` (change-feed) | HTTP 410 GONE (`reason="PROVIDER_TRIMMED"`)  | `TrimmedDataAccessException` (`reason="PROVIDER_TRIMMED"`), `ExpiredIteratorException` (`reason="ITERATOR_EXPIRED"`)  | `INVALID_ARGUMENT` / `OUT_OF_RANGE` / `NOT_FOUND` for partition outside retention (`reason="PROVIDER_TRIMMED"`)  |
+| `UNSUPPORTED_CAPABILITY`  | Portable capability checks  | Portable capability checks  | UNIMPLEMENTED and portable capability checks  |
 | `PROVIDER_ERROR`  | Other  | Other  | INTERNAL, Other  |
 
 Document size limits depend on the provider. The SDK does not check payload size before sending a write. If a write fails because the payload is too large, reduce the payload or split the data across multiple documents before retrying; retrying the same payload will not resolve the error.
@@ -119,23 +124,10 @@ status, message, cause, provider details and diagnostics are preserved, and
 ## Payload and numeric limitations
 
 Point reads return `DocumentResult` or null for a missing item. Its Map payload
-and provider-produced feed Maps/Lists are detached and mutable. QueryPage copies
+and its nested Maps/Lists are detached and mutable. QueryPage copies
 only the list and top-level row Maps as read-only containers. See
 [ownership](guide.md#input-and-result-ownership) and
 [field visibility](guide.md#system-property-stripping).
-
-`ChangeEvent.data()` returns null when no payload is available. If it returns an empty Map, the event contains no document fields; this does not necessarily mean the stored document was empty.
-Spanner capture mode affects availability.
-
-**Known SDK portability issue:** Spanner restores SDK-encoded nested Map/List
-fields on point reads and queries, but change-feed payloads currently expose
-those fields as Strings containing the internal `\u0001mcdb:json:` prefix and JSON.
-This is an SDK decoding bug, not an accepted provider limitation. The planned
-correction will consistently restore SDK-marked Map/List values while preserving
-literal user strings, including escaped marker-looking strings, and add
-point-read/query/feed parity regressions. It is not implemented yet.
-This concerns the values and types of included fields, not whether an image is
-available or complete. See [the known issue details](guide.md#known-spanner-nested-value-decoding-issue).
 
 Numeric values may be stored or returned differently across providers. Do not assume that a value will retain its original Java numeric type or precision. Verify round-trip behavior for the providers and operations your application uses.
 
@@ -161,7 +153,21 @@ and native `NS` conversion are not repaired. Spanner retains column-sensitive
 numeric/null mappings. See also
 [Spanner stored-data compatibility](guide.md#spanner-json-unicode-compatibility).
 
-## Change-Feed History Retention
+## Change-Feed Release Status
+
+| Capability | Cosmos DB | DynamoDB | Spanner |
+|---|---|---|---|
+| `CHANGE_FEED` | Unsupported (deferred) | Unsupported (deferred) | Unsupported (deferred) |
+| `EXTENDED_CHANGE_FEED_HISTORY` | Unsupported (deferred) | Unsupported (deferred) | Unsupported (deferred) |
+
+`ensureContainer()` no longer provisions AVAD policies or Spanner change streams.
+Existing resources remain untouched. Re-enablement requires a code change after
+the cursor PR is ready, not a feature flag; see [the guide](guide.md#change-feeds).
+
+### Historical retention design (not shipped in this release)
+
+The following describes the earlier beta/deferred implementation only.
+It is not a capability or retention guarantee for this release.
 
 The portable change-feed read path guarantees a **24-hour** history floor on
 every provider out of the box — a cursor token minted by `ChangeFeedCursor#toToken(serialize)`

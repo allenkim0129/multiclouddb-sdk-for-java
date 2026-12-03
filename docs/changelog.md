@@ -7,6 +7,21 @@ and all modules adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ---
 
+## Current release override: Change Feed deferred
+
+**Breaking:** Change Feed is excluded while
+[microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134)
+finalizes the cursor API. The common feed package, client/SPI operations,
+cursor serialization, retention configuration and all three provider readers
+are absent from release artifacts. Both feed capabilities report unsupported;
+feed policy/stream provisioning is removed without altering existing resources.
+Older beta feed consumers must remove those usages or remain on the earlier beta.
+CRUD, queries and query continuation tokens are unaffected.
+
+Feed-related entries under earlier development/release milestones below are
+historical and superseded by this exclusion, not functionality included now.
+See [re-enablement](guide.md#change-feeds) and each module's changelog.
+
 ## multiclouddb-api
 
 ### [Unreleased]

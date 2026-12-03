@@ -18,6 +18,14 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- **Breaking, temporary:** exclude the Streams reader and client/SPI feed
+  entry points pending
+  [microsoft/multiclouddb-sdk-for-java#134](https://github.com/microsoft/multiclouddb-sdk-for-java/pull/134).
+  Both feed capabilities are unsupported for this release. Client construction
+  no longer creates a Streams client; CRUD/query/provisioning are unchanged.
+  Existing native Streams are not disabled or deleted. Earlier beta feed callers
+  must remove those usages or remain on the earlier beta.
+  See [re-enablement](../docs/guide.md#change-feeds).
 - Include matched-version STS, SSO and SSOOIDC modules inside the isolated runtime
   so default-chain web-identity/profile/token factories remain discoverable.
   Application-side AWS modules cannot satisfy relocated factory names.
@@ -32,9 +40,7 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   implementation details. Applications should use the portable client API rather
   than calling the native mapper directly.
 - Map supported values directly to/from DynamoDB AttributeValue without Jackson
-  trees, preserving existing numeric conversions and selected change-feed images.
-  Use native image-presence flags: absent images become null, supplied empty
-  images remain empty Maps, and native NULL attributes remain null-valued fields.
+  trees, preserving existing numeric conversions and null-valued fields.
   Common write validation now rejects null document roots before native I/O.
   This is not support for the full native type system: binary values are outside
   the portable vocabulary. Exponent-only decoding is repaired separately above;

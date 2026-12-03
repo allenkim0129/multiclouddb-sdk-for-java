@@ -40,12 +40,6 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>2.18.6</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>
@@ -97,11 +91,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- Run tests on the classpath rather than the module path so
-                         test-scope dependencies (e.g., logback-classic, used by
-                         DefaultMulticloudDbClientReadChangesTimeoutTest's
-                         ListAppender) are reachable without declaring requires
-                         in module-info.java (which only governs main code). -->
+                    <!-- Keep test-only dependencies off the main module descriptor. -->
                     <useModulePath>false</useModulePath>
                 </configuration>
             </plugin>
